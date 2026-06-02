@@ -1,0 +1,1427 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>数独</title>
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<style>
+/* ===== CSS 变量（亮色主题） ===== */
+:root, [data-theme="light"] {
+  --bg: #f5f5f5;
+  --surface: #ffffff;
+  --text: #333333;
+  --text-secondary: #888888;
+  --border: #cccccc;
+  --border-thick: #555555;
+  --cell-bg: #ffffff;
+  --cell-given-bg: #f0f0f0;
+  --cell-selected-bg: #bbdefb;
+  --cell-highlight: #e8eaf6;
+  --cell-box-highlight: #e8eaf6;
+  --cell-same-num: #c8e6c9;
+  --cell-conflict: #ffcdd2;
+  --num-user-color: #1a73e8;
+  --num-given-color: #222222;
+  --btn-bg: #e0e0e0;
+  --btn-hover-bg: #d0d0d0;
+  --btn-active-bg: #1a73e8;
+  --btn-active-text: #ffffff;
+  --modal-overlay: rgba(0,0,0,0.5);
+  --modal-bg: #ffffff;
+  --link-color: #1a73e8;
+  --danger-color: #d32f2f;
+  --candidate-color: #777777;
+  --toggle-bg: #cccccc;
+  --toggle-active: #1a73e8;
+  --scrollbar-bg: #e0e0e0;
+  --scrollbar-thumb: #aaaaaa;
+}
+
+/* ===== 暗色主题 ===== */
+[data-theme="dark"] {
+  --bg: #121212;
+  --surface: #1e1e1e;
+  --text: #e0e0e0;
+  --text-secondary: #999999;
+  --border: #444444;
+  --border-thick: #999999;
+  --cell-bg: #1e1e1e;
+  --cell-given-bg: #2a2a2a;
+  --cell-selected-bg: #1565c0;
+  --cell-highlight: #263238;
+  --cell-box-highlight: #263238;
+  --cell-same-num: #1b3a2d;
+  --cell-conflict: #5c2a2a;
+  --num-user-color: #64b5f6;
+  --num-given-color: #e8e8e8;
+  --btn-bg: #333333;
+  --btn-hover-bg: #444444;
+  --btn-active-bg: #1565c0;
+  --btn-active-text: #ffffff;
+  --modal-overlay: rgba(0,0,0,0.7);
+  --modal-bg: #2a2a2a;
+  --link-color: #64b5f6;
+  --danger-color: #ef5350;
+  --candidate-color: #888888;
+  --toggle-bg: #555555;
+  --toggle-active: #1565c0;
+  --scrollbar-bg: #2a2a2a;
+  --scrollbar-thumb: #666666;
+}
+
+/* ===== 全局样式 ===== */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html { height: 100%; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: var(--bg);
+  color: var(--text);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 100%;
+  padding: 12px 8px;
+  transition: background-color 0.3s, color 0.3s;
+  overscroll-behavior: none;
+  -webkit-overscroll-behavior: none;
+}
+#app {
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+/* ===== 头部 ===== */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+  padding: 0 4px;
+}
+.header h1 {
+  font-size: 1.4em;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+.header .current-difficulty {
+  font-size: 0.8em;
+  color: var(--text-secondary);
+  background: var(--btn-bg);
+  padding: 2px 10px;
+  border-radius: 10px;
+}
+.timer {
+  font-size: 1.2em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  min-width: 64px;
+  text-align: center;
+}
+
+/* ===== 棋盘容器 ===== */
+.board-wrapper {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  grid-template-rows: repeat(9, 1fr);
+  width: min(88vw, 88vh, 480px);
+  height: min(88vw, 88vh, 480px);
+  border: 2.5px solid var(--border-thick);
+  border-radius: 4px;
+  overflow: hidden;
+  background-color: var(--border-thick);
+  gap: 0;
+  outline: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+/* ===== 格子 ===== */
+.cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  background-color: var(--cell-bg);
+  border: 0.5px solid var(--border);
+  font-size: min(6.5vw, 6.5vh, 28px);
+  font-weight: 500;
+  transition: background-color 0.1s;
+  cursor: pointer;
+}
+
+/* 宫边界（粗线在col=3和col=6处） */
+.cell.col-3,
+.cell.col-6 { border-left: 2.5px solid var(--border-thick); }
+.cell.row-3,
+.cell.row-6 { border-top: 2.5px solid var(--border-thick); }
+
+/* 选中格子 */
+.cell.selected {
+  background-color: var(--cell-selected-bg) !important;
+}
+
+/* 同行/同列/同宫高亮 */
+.cell.highlight-row,
+.cell.highlight-col { background-color: var(--cell-highlight); }
+.cell.highlight-box { background-color: var(--cell-box-highlight); }
+
+/* 同数字高亮 */
+.cell.highlight-num { background-color: var(--cell-same-num); }
+
+/* 冲突标记 */
+.cell.conflict { background-color: var(--cell-conflict); }
+
+/* 给定数字 */
+.cell-value {
+  font-weight: 600;
+  line-height: 1;
+}
+.cell-given {
+  color: var(--num-given-color);
+}
+.cell-user {
+  color: var(--num-user-color);
+}
+
+/* ===== 候选数显示 ===== */
+.cell-candidates {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  width: 100%;
+  height: 100%;
+  padding: 1px;
+}
+.cell-candidate-num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: min(2.2vw, 2.2vh, 10px);
+  color: var(--candidate-color);
+  line-height: 1;
+  opacity: 0;
+}
+.cell-candidate-num.visible {
+  opacity: 1;
+}
+
+/* ===== 双数字键盘 ===== */
+.dual-numpad {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+.numpad-final,
+.numpad-cand {
+  display: grid;
+  grid-template-columns: repeat(3, calc(min(88vw, 88vh, 480px) / 9));
+  gap: 5px;
+}
+.numpad-final .num-btn {
+  aspect-ratio: 1;
+  font-size: 1.25em;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--btn-bg);
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 0.15s, transform 0.1s;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.numpad-final .num-btn:hover { background-color: var(--btn-hover-bg); }
+.numpad-final .num-btn:active { transform: scale(0.92); }
+
+.numpad-cand .num-btn {
+  aspect-ratio: 1;
+  font-size: 0.85em;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--cell-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.15s, transform 0.1s;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.numpad-cand .num-btn:hover { background-color: var(--btn-hover-bg); color: var(--text); }
+.numpad-cand .num-btn:active { transform: scale(0.92); }
+.numpad-cand .num-btn.flash {
+  animation: flashConflict 0.35s ease;
+}
+@keyframes flashConflict {
+  0%   { background-color: var(--cell-conflict); color: var(--danger-color); }
+  100% { background-color: var(--cell-bg); color: var(--text-secondary); }
+}
+
+.numpad-label {
+  text-align: center;
+  font-size: 0.7em;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+  letter-spacing: 1px;
+}
+
+/* ===== 底部操作栏（3 个正方形按钮） ===== */
+.bottom-bar {
+  display: flex;
+  gap: 14px;
+  width: 100%;
+  max-width: 400px;
+  justify-content: center;
+  align-items: center;
+}
+.square-btn {
+  width: 54px;
+  height: 54px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 1.3em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s, transform 0.1s;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.square-btn:hover { background-color: var(--btn-hover-bg); }
+.square-btn:active { transform: scale(0.92); }
+
+/* ===== 选题弹窗 ===== */
+.puzzle-modal-overlay {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  background-color: var(--modal-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  animation: fadeIn 0.2s ease;
+}
+.puzzle-modal {
+  position: relative;
+  background-color: var(--modal-bg);
+  border-radius: 14px;
+  padding: 24px 20px 20px;
+  width: 90%;
+  max-width: 340px;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.25);
+}
+.puzzle-modal h3 {
+  text-align: center;
+  font-size: 1.1em;
+  margin-bottom: 20px;
+  font-weight: 600;
+}
+.modal-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  background: none;
+  border: none;
+  font-size: 1.3em;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 2px 6px;
+  line-height: 1;
+  transition: color 0.15s;
+}
+.modal-close:hover { color: var(--text); }
+.modal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  gap: 8px;
+}
+.modal-row .label {
+  font-size: 0.9em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  min-width: 36px;
+}
+.modal-row .value {
+  font-weight: 600;
+  font-size: 1em;
+  text-align: center;
+  min-width: 80px;
+}
+.modal-arrow {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--btn-bg);
+  color: var(--text);
+  font-size: 1em;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s;
+  touch-action: manipulation;
+}
+.modal-arrow:hover { background-color: var(--btn-hover-bg); }
+.modal-confirm {
+  display: block;
+  width: 100%;
+  padding: 11px;
+  margin-top: 8px;
+  font-size: 1em;
+  font-weight: 600;
+  border: none;
+  border-radius: 8px;
+  background: var(--btn-active-bg);
+  color: var(--btn-active-text);
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.modal-confirm:hover { opacity: 0.85; }
+
+/* ===== 完成弹窗 ===== */
+.modal-overlay {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  background-color: var(--modal-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  animation: fadeIn 0.25s ease;
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.modal {
+  background-color: var(--modal-bg);
+  border-radius: 16px;
+  padding: 32px 28px;
+  text-align: center;
+  max-width: 380px;
+  width: 90%;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+  animation: scaleIn 0.3s ease;
+}
+@keyframes scaleIn {
+  from { transform: scale(0.8); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.modal h2 {
+  font-size: 1.6em;
+  margin-bottom: 12px;
+}
+.modal p {
+  font-size: 1.05em;
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+}
+.modal .time-display {
+  font-size: 1.8em;
+  font-weight: 700;
+  margin: 16px 0;
+  color: var(--num-user-color);
+}
+.modal button {
+  margin-top: 12px;
+  padding: 10px 36px;
+  font-size: 1em;
+  font-weight: 600;
+  border: none;
+  border-radius: 8px;
+  background: var(--btn-active-bg);
+  color: var(--btn-active-text);
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.modal button:hover { opacity: 0.85; }
+
+/* ===== 加载提示 ===== */
+.loading-overlay {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  background-color: var(--bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  gap: 16px;
+}
+.loading-spinner {
+  width: 40px; height: 40px;
+  border: 4px solid var(--border);
+  border-top-color: var(--btn-active-bg);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ===== 响应式适配 ===== */
+@media (min-width: 500px) {
+  .board { width: 480px; height: 480px; }
+  .cell { font-size: 28px; }
+  .cell-candidate-num { font-size: 10px; }
+  .numpad-final, .numpad-cand { grid-template-columns: repeat(3, calc(480px / 9)); }
+  .numpad-final .num-btn { font-size: 1.4em; }
+  .numpad-cand .num-btn { font-size: 0.9em; }
+}
+@media (max-width: 380px) {
+  body { padding: 8px 2px; }
+  #app { gap: 8px; }
+  .dual-numpad { gap: 6px; }
+  .numpad-final, .numpad-cand { gap: 3px; }
+  .numpad-final .num-btn { font-size: 1.1em; }
+  .numpad-cand .num-btn { font-size: 0.7em; }
+  .square-btn { width: 46px; height: 46px; font-size: 1.1em; }
+  .bottom-bar { gap: 10px; }
+}
+</style>
+</head>
+<body>
+
+<!-- 加载中遮罩（题库生成时显示） -->
+<div id="loading-overlay" class="loading-overlay">
+  <div class="loading-spinner"></div>
+  <div id="loading-text" style="color:var(--text-secondary);font-size:0.9em;">正在准备题库…</div>
+</div>
+
+<!-- Vue 应用 -->
+<div id="app" style="display:none;">
+  <!-- 头部：标题 + 难度标签 + 计时器 -->
+  <div class="header">
+    <h1>数 独</h1>
+    <span class="current-difficulty">{{ difficultyLabel }}</span>
+    <span class="timer">{{ formattedTime }}</span>
+  </div>
+
+  <!-- 棋盘 -->
+  <div class="board-wrapper">
+    <div class="board" ref="boardEl" tabindex="0" @keydown="handleKeydown">
+      <div
+        v-for="cell in flatGrid"
+        :key="cell.idx"
+        class="cell"
+        :class="getCellClasses(cell)"
+        @click="selectCell(cell.r, cell.c)"
+        @touchend.prevent="selectCell(cell.r, cell.c)"
+      >
+        <span
+          v-if="cell.value !== null"
+          class="cell-value"
+          :class="cell.given ? 'cell-given' : 'cell-user'"
+        >{{ cell.value }}</span>
+        <div v-else class="cell-candidates">
+          <span
+            v-for="n in 9" :key="n"
+            class="cell-candidate-num"
+            :class="{ visible: cell.candidates.has(n) }"
+          >{{ n }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 双数字键盘 -->
+  <div class="dual-numpad">
+    <!-- 左侧：填入最终数字 -->
+    <div>
+      <div class="numpad-label">填 入</div>
+      <div class="numpad-final">
+        <button v-for="n in 9" :key="'f'+n" class="num-btn" @click="inputFinal(n)">{{ n }}</button>
+      </div>
+    </div>
+    <!-- 右侧：切换候选数 -->
+    <div>
+      <div class="numpad-label">候 选</div>
+      <div class="numpad-cand">
+        <button
+          v-for="n in 9" :key="'c'+n"
+          class="num-btn"
+          :class="{ flash: flashNum === n }"
+          @click="toggleCandidate(n)"
+        >{{ n }}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部操作栏：选题 / 重置 / 主题 -->
+  <div class="bottom-bar">
+    <button class="square-btn" @click="openPuzzleModal" title="选择难度和题目">📋</button>
+    <button class="square-btn" @click="resetPuzzle" title="重置当前题目">🔄</button>
+    <button class="square-btn" @click="toggleTheme" :title="dark ? '切换到亮色' : '切换到暗色'">{{ dark ? '☀️' : '🌙' }}</button>
+  </div>
+
+  <!-- 完成祝贺弹窗 -->
+  <div v-if="showModal" class="modal-overlay" @click="showModal = false">
+    <div class="modal" @click.stop>
+      <h2>🎉 恭喜完成！</h2>
+      <p>你成功解出了这道数独</p>
+      <div class="time-display">{{ formattedTime }}</div>
+      <p>难度：{{ difficultyLabel }}</p>
+      <button @click="showModal = false">太棒了</button>
+    </div>
+  </div>
+
+  <!-- 选题弹窗 -->
+  <div v-if="showPuzzleModal" class="puzzle-modal-overlay" @click="cancelPuzzleModal">
+    <div class="puzzle-modal" @click.stop>
+      <button class="modal-close" @click="cancelPuzzleModal">✕</button>
+      <h3>选择题目</h3>
+      <!-- 难度切换 -->
+      <div class="modal-row">
+        <button class="modal-arrow" @click="modalPrevDifficulty">◀</button>
+        <span class="value">{{ modalDifficultyLabel }}</span>
+        <button class="modal-arrow" @click="modalNextDifficulty">▶</button>
+      </div>
+      <!-- 题号切换 -->
+      <div class="modal-row">
+        <button class="modal-arrow" @click="modalPrevPuzzle">◀</button>
+        <span class="value">{{ modalPuzzleIndex + 1 }} / 10</span>
+        <button class="modal-arrow" @click="modalNextPuzzle">▶</button>
+      </div>
+      <button class="modal-confirm" @click="confirmPuzzleModal">确 认</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+ * 数独游戏 — 完整实现 (Vue 3 CDN)
+ *
+ * 题库格式说明（易于扩展）：
+ * -----------------------------------------------------------
+ * puzzles 对象结构：
+ * {
+ *   "难度标识": [
+ *     { puzzle: "81位字符串", solution: "81位字符串" },
+ *     ...共 10 道
+ *   ],
+ *   ...
+ * }
+ * - puzzle: 题目初盘，81 位字符串，'0' 表示空格
+ * - solution: 终盘答案，81 位字符串
+ * - 新增难度：在 puzzles 对象中添加新键名即可
+ * - 新增题目：在对应难度数组中追加 {puzzle, solution} 对象
+ * - 题目前端会根据难度名称自动匹配下拉选项
+ * ============================================================ */
+
+// ========== PRNG（伪随机数生成器，保证题目可复现） ==========
+class PRNG {
+  constructor(seed) {
+    this.seed = seed % 2147483647;
+    if (this.seed <= 0) this.seed += 2147483646;
+  }
+  /** @returns {number} 0~1 之间的伪随机浮点数 */
+  next() {
+    this.seed = (this.seed * 16807) % 2147483647;
+    return (this.seed - 1) / 2147483646;
+  }
+  /** Fisher-Yates 洗牌（返回新数组） */
+  shuffle(arr) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(this.next() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+}
+
+// ========== 数独生成器 & 求解器 ==========
+const Sudoku = {
+  /**
+   * 检查在 board[row][col] 填入 num 是否合法
+   * @param {number[][]} board 9×9 二维数组（0=空格）
+   */
+  isValid(board, row, col, num) {
+    for (let c = 0; c < 9; c++) if (board[row][c] === num) return false;
+    for (let r = 0; r < 9; r++) if (board[r][col] === num) return false;
+    const br = Math.floor(row / 3) * 3;
+    const bc = Math.floor(col / 3) * 3;
+    for (let r = br; r < br + 3; r++)
+      for (let c = bc; c < bc + 3; c++)
+        if (board[r][c] === num) return false;
+    return true;
+  },
+
+  /**
+   * 在 board[row][col] 处可填的所有合法数字
+   */
+  getCandidates(board, row, col) {
+    const opts = [];
+    for (let n = 1; n <= 9; n++) {
+      if (this.isValid(board, row, col, n)) opts.push(n);
+    }
+    return opts;
+  },
+
+  /**
+   * 生成一个完整的合法终盘（回溯 + 随机数字顺序）
+   * @param {PRNG} prng
+   * @returns {number[][]}
+   */
+  generateCompleteBoard(prng) {
+    const board = Array.from({ length: 9 }, () => Array(9).fill(0));
+    this._fillBoard(board, prng);
+    return board;
+  },
+
+  /** 回溯填满棋盘 */
+  _fillBoard(board, prng) {
+    const empty = this._findBestEmpty(board);
+    if (!empty) return true; // 填满了
+    const [r, c] = empty;
+    const nums = prng.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    for (const num of nums) {
+      if (this.isValid(board, r, c, num)) {
+        board[r][c] = num;
+        if (this._fillBoard(board, prng)) return true;
+        board[r][c] = 0;
+      }
+    }
+    return false;
+  },
+
+  /** 找到候选数最少的空格（MRV 启发式，加速回溯） */
+  _findBestEmpty(board) {
+    let best = null, bestLen = 10;
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 9; c++) {
+        if (board[r][c] === 0) {
+          const opts = this.getCandidates(board, r, c);
+          if (opts.length < bestLen) {
+            bestLen = opts.length;
+            best = [r, c];
+            if (bestLen <= 1) return best; // 0=死路, 1=唯一选择
+          }
+        }
+      }
+    }
+    return best;
+  },
+
+  /**
+   * 对给定题目进行求解（返回第一个解，用于生成过程）
+   */
+  solveOnce(board) {
+    const copy = board.map(r => [...r]);
+    const solution = board.map(r => [...r]);
+    return this._solveCopy(copy, solution) ? solution : null;
+  },
+
+  _solveCopy(board, out) {
+    const pos = this._findBestEmpty(board);
+    if (!pos) { out.splice(0, 9, ...board.map(r => [...r])); return true; }
+    const [r, c] = pos;
+    const opts = this.getCandidates(board, r, c);
+    for (const n of opts) {
+      board[r][c] = n;
+      if (this._solveCopy(board, out)) return true;
+      board[r][c] = 0;
+    }
+    return false;
+  },
+
+  /**
+   * 计算给定题目的解的数量（最多统计 limit 个，用于唯一性验证）
+   * @param {number[][]} board 9×9 题目
+   * @param {number[][]} hint  已知的正确答案（MRV 时优先尝试）
+   * @param {number} limit 统计上限
+   */
+  countSolutions(board, hint, limit = 2) {
+    let count = 0;
+    const copy = board.map(r => [...r]);
+
+    const solve = (b) => {
+      if (count >= limit) return;
+      const pos = Sudoku._findBestEmpty(b);
+      if (!pos) { count++; return; }
+      const [r, c] = pos;
+      const opts = Sudoku.getCandidates(b, r, c);
+      if (opts.length === 0) return;
+      // 优先尝试已知答案的值，加速找到第一个解
+      if (hint) {
+        const hintVal = hint[r][c];
+        const idx = opts.indexOf(hintVal);
+        if (idx !== -1) {
+          b[r][c] = hintVal;
+          solve(b);
+          b[r][c] = 0;
+          if (count >= limit) return;
+          opts.splice(idx, 1);
+        }
+      }
+      for (const n of opts) {
+        b[r][c] = n;
+        solve(b);
+        b[r][c] = 0;
+        if (count >= limit) return;
+      }
+    };
+
+    solve(copy);
+    return count;
+  },
+
+  /**
+   * 从完整终盘按难度挖空生成题目（保证唯一解）
+   * @param {number[][]} completeBoard 完整终盘
+   * @param {number} targetGivens 目标提示数（easy≈52, medium≈42, hard≈32）
+   * @returns {number[][]} 题目盘（未挖掉的部分非0，空格为0）
+   */
+  createPuzzle(completeBoard, targetGivens) {
+    const puzzle = completeBoard.map(r => [...r]);
+    const allCells = [];
+    for (let r = 0; r < 9; r++)
+      for (let c = 0; c < 9; c++)
+        allCells.push([r, c]);
+
+    // Fisher-Yates 随机打乱（使用 Math.random，因为 createPuzzle 不要求确定性）
+    for (let i = allCells.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [allCells[i], allCells[j]] = [allCells[j], allCells[i]];
+    }
+
+    let givens = 81;
+    for (const [r, c] of allCells) {
+      if (givens <= targetGivens) break;
+      const backup = puzzle[r][c];
+      puzzle[r][c] = 0;
+      if (this.countSolutions(puzzle, completeBoard, 2) === 1) {
+        givens--;
+      } else {
+        puzzle[r][c] = backup;
+      }
+    }
+    return puzzle;
+  },
+
+  /**
+   * 棋盘 → 81 位字符串
+   */
+  toString(board) {
+    return board.flat().join('');
+  },
+};
+
+// ========== 题库（在页面初始化时生成并缓存到 localStorage） ==========
+const PUZZLES_KEY = 'sudoku-puzzles-v2';
+
+/**
+ * 生成全部 30 道题（每难度 10 道）
+ * - easy:    ~52 个提示数
+ * - medium:  ~42 个提示数
+ * - hard:    ~32 个提示数
+ */
+function generateAllPuzzles(onProgress) {
+  const prng = new PRNG(42); // 固定种子保证可复现
+  const puzzles = { easy: [], medium: [], hard: [] };
+  const specs = [
+    { key: 'easy',   givens: 52, desc: '简单' },
+    { key: 'medium', givens: 42, desc: '中等' },
+    { key: 'hard',   givens: 32, desc: '困难' },
+  ];
+
+  let total = 0;
+  for (const spec of specs) {
+    for (let i = 0; i < 10; i++) {
+      // 每个终盘用不同种子
+      const seed = 1000 + specs.indexOf(spec) * 100 + i;
+      const boardPrng = new PRNG(seed);
+      const complete = Sudoku.generateCompleteBoard(boardPrng);
+      const puzzle = Sudoku.createPuzzle(complete, spec.givens);
+      puzzles[spec.key].push({
+        puzzle: Sudoku.toString(puzzle),
+        solution: Sudoku.toString(complete),
+      });
+      total++;
+      if (onProgress) onProgress(total, 30);
+    }
+  }
+  return puzzles;
+}
+
+/**
+ * 获取题库（优先从 localStorage 读取，不存在则生成）
+ */
+function getPuzzles(onProgress) {
+  try {
+    const cached = localStorage.getItem(PUZZLES_KEY);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      // 简单校验数据结构完整性
+      if (parsed && parsed.easy && parsed.easy.length === 10 &&
+          parsed.medium && parsed.medium.length === 10 &&
+          parsed.hard && parsed.hard.length === 10) {
+        console.log('[数独] 从 localStorage 加载题库');
+        return parsed;
+      }
+    }
+  } catch (e) { /* ignore */ }
+
+  console.log('[数独] 正在生成题库（约需 5~20 秒，之后会缓存）...');
+  const start = performance.now();
+  const puzzles = generateAllPuzzles(onProgress);
+  const elapsed = ((performance.now() - start) / 1000).toFixed(1);
+  console.log(`[数独] 题库生成完成，耗时 ${elapsed}s`);
+
+  try {
+    localStorage.setItem(PUZZLES_KEY, JSON.stringify(puzzles));
+  } catch (e) {
+    console.warn('[数独] localStorage 写入失败（可能是空间不足）');
+  }
+
+  return puzzles;
+}
+
+// ========== Vue 3 应用 ==========
+const { createApp, ref, computed, watch, nextTick, onMounted, onUnmounted } = Vue;
+
+// 辅助：创建空棋盘
+function createEmptyGrid() {
+  return Array.from({ length: 9 }, () =>
+    Array.from({ length: 9 }, () => ({
+      value: null,      // null | 1~9（最终填入数字）
+      given: false,     // 是否为题目初始给定
+      candidates: new Set(), // 候选数集合
+    }))
+  );
+}
+
+// 辅助：根据 81 位字符串初始化棋盘
+function initGridFromPuzzle(puzzleStr) {
+  const grid = [];
+  for (let r = 0; r < 9; r++) {
+    const row = [];
+    for (let c = 0; c < 9; c++) {
+      const ch = puzzleStr[r * 9 + c];
+      const val = ch === '0' ? null : parseInt(ch, 10);
+      row.push({ value: val, given: val !== null, candidates: new Set() });
+    }
+    grid.push(row);
+  }
+  return grid;
+}
+
+// 辅助：检查同行/列/宫是否已有某个最终数字
+function hasFinalNumberInPeers(grid, r, c, num) {
+  for (let cc = 0; cc < 9; cc++) {
+    if (grid[r][cc].value === num) return true;
+  }
+  for (let rr = 0; rr < 9; rr++) {
+    if (grid[rr][c].value === num) return true;
+  }
+  const br = Math.floor(r / 3) * 3;
+  const bc = Math.floor(c / 3) * 3;
+  for (let rr = br; rr < br + 3; rr++) {
+    for (let cc = bc; cc < bc + 3; cc++) {
+      if (grid[rr][cc].value === num) return true;
+    }
+  }
+  return false;
+}
+
+// 辅助：查找所有冲突格子的坐标集合
+function findConflictCells(grid) {
+  const conflicts = new Set();
+  const key = (r, c) => `${r},${c}`;
+
+  // 行
+  for (let r = 0; r < 9; r++) {
+    const seen = {};
+    for (let c = 0; c < 9; c++) {
+      const v = grid[r][c].value;
+      if (v !== null) {
+        if (seen[v] !== undefined) {
+          conflicts.add(key(r, c));
+          conflicts.add(key(seen[v][0], seen[v][1]));
+        } else { seen[v] = [r, c]; }
+      }
+    }
+  }
+  // 列
+  for (let c = 0; c < 9; c++) {
+    const seen = {};
+    for (let r = 0; r < 9; r++) {
+      const v = grid[r][c].value;
+      if (v !== null) {
+        if (seen[v] !== undefined) {
+          conflicts.add(key(r, c));
+          conflicts.add(key(seen[v][0], seen[v][1]));
+        } else { seen[v] = [r, c]; }
+      }
+    }
+  }
+  // 宫
+  for (let br = 0; br < 3; br++) {
+    for (let bc = 0; bc < 3; bc++) {
+      const seen = {};
+      for (let r = br * 3; r < br * 3 + 3; r++) {
+        for (let c = bc * 3; c < bc * 3 + 3; c++) {
+          const v = grid[r][c].value;
+          if (v !== null) {
+            if (seen[v] !== undefined) {
+              conflicts.add(key(r, c));
+              conflicts.add(key(seen[v][0], seen[v][1]));
+            } else { seen[v] = [r, c]; }
+          }
+        }
+      }
+    }
+  }
+  return conflicts;
+}
+
+// 辅助：检测棋盘是否全部填满且无冲突
+function isBoardComplete(grid) {
+  for (let r = 0; r < 9; r++)
+    for (let c = 0; c < 9; c++)
+      if (grid[r][c].value === null) return false;
+  return findConflictCells(grid).size === 0;
+}
+
+// 辅助：将响应式 grid 序列化为普通对象（Set → 数组）
+function serializeGrid(grid) {
+  return grid.map(row => row.map(cell => ({
+    value: cell.value,
+    given: cell.given,
+    candidates: [...cell.candidates],
+  })));
+}
+
+// 辅助：反序列化恢复 grid（数组 → Set）
+function deserializeGrid(data) {
+  return data.map(row => row.map(cell => ({
+    value: cell.value,
+    given: cell.given,
+    candidates: new Set(cell.candidates),
+  })));
+}
+
+// ========== 应用初始化 ==========
+function bootApp(puzzles) {
+  const STORAGE_KEY = 'sudoku-game-state';
+  const THEME_KEY = 'sudoku-theme';
+
+  createApp({
+    setup() {
+      // ---- 响应式状态 ----
+      const difficulty = ref('easy');
+      const puzzleIndex = ref(0);
+      const grid = ref(createEmptyGrid());
+      const selectedR = ref(-1);
+      const selectedC = ref(-1);
+      const dark = ref(false);
+      const seconds = ref(0);
+      const completed = ref(false);
+      const showModal = ref(false);
+      const showPuzzleModal = ref(false);
+      const modalDifficulty = ref('easy');
+      const modalPuzzleIndex = ref(0);
+      const flashNum = ref(null);
+      const conflictCells = ref(new Set());
+      let timerHandle = null;
+      let flashTimer = null;
+      const boardEl = ref(null);
+
+      // ---- 计算属性 ----
+      const flatGrid = computed(() => {
+        const result = [];
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            result.push({
+              ...grid.value[r][c],
+              r, c,
+              idx: r * 9 + c,
+              // 派生属性（避免 computed 太多）
+              box: Math.floor(r / 3) * 3 + Math.floor(c / 3),
+            });
+          }
+        }
+        return result;
+      });
+
+      const selectedBox = computed(() => {
+        if (selectedR.value < 0 || selectedC.value < 0) return -1;
+        return Math.floor(selectedR.value / 3) * 3 + Math.floor(selectedC.value / 3);
+      });
+
+      const selectedValue = computed(() => {
+        if (selectedR.value < 0 || selectedC.value < 0) return null;
+        return grid.value[selectedR.value][selectedC.value].value;
+      });
+
+      const formattedTime = computed(() => {
+        const m = Math.floor(seconds.value / 60);
+        const s = seconds.value % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      });
+
+      const difficultyLabel = computed(() => {
+        const map = { easy: '简单', medium: '中等', hard: '困难' };
+        return map[difficulty.value] || difficulty.value;
+      });
+
+      const modalDifficultyLabel = computed(() => {
+        const map = { easy: '简单', medium: '中等', hard: '困难' };
+        return map[modalDifficulty.value] || modalDifficulty.value;
+      });
+
+      // ---- 方法 ----
+
+      /** 格子 CSS class 计算 */
+      const getCellClasses = (cell) => {
+        const cls = [];
+        // 宫边框
+        if (cell.c % 3 === 0 && cell.c > 0) cls.push('col-' + cell.c);
+        if (cell.r % 3 === 0 && cell.r > 0) cls.push('row-' + cell.r);
+        // 选中格子
+        if (cell.r === selectedR.value && cell.c === selectedC.value) cls.push('selected');
+        // 行列宫高亮（选中格子本身用 selected 样式，不再叠加）
+        if (selectedR.value >= 0 && selectedC.value >= 0) {
+          if (cell.r === selectedR.value && cell.c !== selectedC.value) cls.push('highlight-row');
+          if (cell.c === selectedC.value && cell.r !== selectedR.value) cls.push('highlight-col');
+          if (cell.box === selectedBox.value &&
+              !(cell.r === selectedR.value || cell.c === selectedC.value)) cls.push('highlight-box');
+          // 同数字高亮
+          if (selectedValue.value !== null &&
+              cell.value === selectedValue.value &&
+              !(cell.r === selectedR.value && cell.c === selectedC.value)) {
+            cls.push('highlight-num');
+          }
+        }
+        // 冲突标记
+        if (conflictCells.value.has(`${cell.r},${cell.c}`)) cls.push('conflict');
+        return cls;
+      };
+
+      /** 选中格子 */
+      const selectCell = (r, c) => {
+        selectedR.value = r;
+        selectedC.value = c;
+        // 选中时自动聚焦键盘
+        nextTick(() => { if (boardEl.value) boardEl.value.focus(); });
+      };
+
+      /** 填入最终数字（左侧键盘 / 键盘 1-9） */
+      const inputFinal = (n) => {
+        if (selectedR.value < 0 || selectedC.value < 0) return;
+        if (completed.value) return;
+        const cell = grid.value[selectedR.value][selectedC.value];
+        if (cell.given) return;
+        cell.candidates = new Set();
+        if (cell.value === n) {
+          cell.value = null;
+        } else {
+          cell.value = n;
+        }
+        const conflicts = findConflictCells(grid.value);
+        conflictCells.value = conflicts;
+        if (isBoardComplete(grid.value)) {
+          stopTimer();
+          completed.value = true;
+          showModal.value = true;
+        }
+        grid.value = [...grid.value];
+      };
+
+      /** 切换候选数（右侧键盘 / Shift+数字键） */
+      const toggleCandidate = (n) => {
+        if (selectedR.value < 0 || selectedC.value < 0) return;
+        if (completed.value) return;
+        const cell = grid.value[selectedR.value][selectedC.value];
+        if (cell.given) return;
+        if (cell.value !== null) return; // 已有最终数字时不操作候选数
+        if (cell.candidates.has(n)) {
+          cell.candidates.delete(n);
+        } else {
+          if (hasFinalNumberInPeers(grid.value, selectedR.value, selectedC.value, n)) {
+            // 冲突闪烁提示
+            triggerFlash(n);
+            return;
+          }
+          cell.candidates.add(n);
+        }
+        conflictCells.value = findConflictCells(grid.value);
+        grid.value = [...grid.value];
+      };
+
+      /** 候选冲突红色闪烁 */
+      const triggerFlash = (n) => {
+        if (flashTimer) clearTimeout(flashTimer);
+        flashNum.value = n;
+        flashTimer = setTimeout(() => { flashNum.value = null; flashTimer = null; }, 360);
+      };
+
+      /** 加载指定题目 */
+      const loadPuzzle = () => {
+        const pz = puzzles[difficulty.value][puzzleIndex.value];
+        grid.value = initGridFromPuzzle(pz.puzzle);
+        selectedR.value = -1;
+        selectedC.value = -1;
+        conflictCells.value = new Set();
+        completed.value = false;
+        showModal.value = false;
+        resetTimer();
+        nextTick(() => { if (boardEl.value) boardEl.value.focus(); });
+      };
+
+      /** 重置当前题目 */
+      const resetPuzzle = () => {
+        const pz = puzzles[difficulty.value][puzzleIndex.value];
+        grid.value = initGridFromPuzzle(pz.puzzle);
+        selectedR.value = -1;
+        selectedC.value = -1;
+        conflictCells.value = new Set();
+        completed.value = false;
+        showModal.value = false;
+        resetTimer();
+        nextTick(() => { if (boardEl.value) boardEl.value.focus(); });
+      };
+
+      // ---- 选题弹窗方法 ----
+      const DIFFICULTIES = ['easy', 'medium', 'hard'];
+      const openPuzzleModal = () => {
+        modalDifficulty.value = difficulty.value;
+        modalPuzzleIndex.value = puzzleIndex.value;
+        showPuzzleModal.value = true;
+      };
+      const cancelPuzzleModal = () => {
+        showPuzzleModal.value = false;
+      };
+      const confirmPuzzleModal = () => {
+        difficulty.value = modalDifficulty.value;
+        puzzleIndex.value = modalPuzzleIndex.value;
+        showPuzzleModal.value = false;
+        loadPuzzle();
+      };
+      const modalPrevDifficulty = () => {
+        const idx = DIFFICULTIES.indexOf(modalDifficulty.value);
+        modalDifficulty.value = DIFFICULTIES[(idx - 1 + 3) % 3];
+      };
+      const modalNextDifficulty = () => {
+        const idx = DIFFICULTIES.indexOf(modalDifficulty.value);
+        modalDifficulty.value = DIFFICULTIES[(idx + 1) % 3];
+      };
+      const modalPrevPuzzle = () => {
+        modalPuzzleIndex.value = (modalPuzzleIndex.value - 1 + 10) % 10;
+      };
+      const modalNextPuzzle = () => {
+        modalPuzzleIndex.value = (modalPuzzleIndex.value + 1) % 10;
+      };
+
+      /** 计时器 */
+      const resetTimer = () => {
+        stopTimer();
+        seconds.value = 0;
+        if (!completed.value) {
+          timerHandle = setInterval(() => { seconds.value++; }, 1000);
+        }
+      };
+      const stopTimer = () => {
+        if (timerHandle !== null) {
+          clearInterval(timerHandle);
+          timerHandle = null;
+        }
+      };
+
+      /** 键盘处理 */
+      const handleKeydown = (e) => {
+        const key = e.key;
+        // Escape 关闭弹窗
+        if (key === 'Escape') {
+          if (showPuzzleModal.value) { showPuzzleModal.value = false; return; }
+          if (showModal.value) { showModal.value = false; return; }
+        }
+        // Shift + 数字 = 切换候选数
+        if (e.shiftKey && key >= '1' && key <= '9') {
+          e.preventDefault();
+          toggleCandidate(parseInt(key, 10));
+          return;
+        }
+        // 数字键 = 填入最终数字
+        if (key >= '1' && key <= '9') {
+          e.preventDefault();
+          inputFinal(parseInt(key, 10));
+          return;
+        }
+        // 方向键（循环边界）
+        if (key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight') {
+          e.preventDefault();
+          let r = selectedR.value;
+          let c = selectedC.value;
+          if (r < 0 || c < 0) { r = 0; c = 0; }
+          else {
+            switch (key) {
+              case 'ArrowUp':    r = (r - 1 + 9) % 9; break;
+              case 'ArrowDown':  r = (r + 1) % 9; break;
+              case 'ArrowLeft':  c = (c - 1 + 9) % 9; break;
+              case 'ArrowRight': c = (c + 1) % 9; break;
+            }
+          }
+          selectCell(r, c);
+        }
+      };
+
+      /** 主题切换 */
+      const toggleTheme = () => {
+        dark.value = !dark.value;
+      };
+      // 监听主题变化 → 应用到 <html>
+      watch(dark, (val) => {
+        document.documentElement.setAttribute('data-theme', val ? 'dark' : 'light');
+        try { localStorage.setItem(THEME_KEY, val ? 'dark' : 'light'); } catch (e) {}
+      });
+
+      // ---- 持久化 ----
+      const saveState = () => {
+        try {
+          const state = {
+            version: 2,
+            difficulty: difficulty.value,
+            puzzleIndex: puzzleIndex.value,
+            grid: serializeGrid(grid.value),
+            selectedR: selectedR.value,
+            selectedC: selectedC.value,
+            seconds: seconds.value,
+            completed: completed.value,
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) { /* quota exceeded, silently ignore */ }
+      };
+
+      const loadState = () => {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return false;
+          const state = JSON.parse(raw);
+          if (!state || (state.version !== 1 && state.version !== 2)) return false;
+          difficulty.value = state.difficulty || 'easy';
+          puzzleIndex.value = state.puzzleIndex ?? 0;
+          seconds.value = state.seconds || 0;
+          completed.value = state.completed || false;
+          if (state.grid) grid.value = deserializeGrid(state.grid);
+          if (state.selectedR >= 0 && state.selectedC >= 0) {
+            selectedR.value = state.selectedR;
+            selectedC.value = state.selectedC;
+          }
+          conflictCells.value = findConflictCells(grid.value);
+          if (!completed.value) {
+            timerHandle = setInterval(() => { seconds.value++; }, 1000);
+          }
+          return true;
+        } catch (e) { return false; }
+      };
+
+      // 深度监听状态变化 → 保存
+      watch(
+        () => ({
+          difficulty: difficulty.value,
+          puzzleIndex: puzzleIndex.value,
+          grid: serializeGrid(grid.value),
+          selectedR: selectedR.value,
+          selectedC: selectedC.value,
+          seconds: seconds.value,
+          completed: completed.value,
+        }),
+        () => { saveState(); },
+        { deep: true }
+      );
+
+      // ---- 生命周期 ----
+      onMounted(() => {
+        // 恢复主题
+        try {
+          const saved = localStorage.getItem(THEME_KEY);
+          if (saved === 'dark') dark.value = true;
+        } catch (e) {}
+
+        // 恢复游戏状态
+        const restored = loadState();
+        if (!restored) {
+          // 首次使用：随机选一题
+          puzzleIndex.value = Math.floor(Math.random() * 10);
+          loadPuzzle();
+        }
+
+        // 应用主题
+        document.documentElement.setAttribute('data-theme', dark.value ? 'dark' : 'light');
+
+        // 自动聚焦棋盘
+        nextTick(() => { if (boardEl.value) boardEl.value.focus(); });
+      });
+
+      onUnmounted(() => { stopTimer(); if (flashTimer) clearTimeout(flashTimer); });
+
+      // ---- 暴露给模板 ----
+      return {
+        difficulty, puzzleIndex, grid, selectedR, selectedC,
+        dark, seconds, completed, showModal, showPuzzleModal,
+        modalDifficulty, modalPuzzleIndex, flashNum,
+        conflictCells, boardEl, flatGrid,
+        formattedTime, difficultyLabel, modalDifficultyLabel,
+        getCellClasses, selectCell, inputFinal, toggleCandidate,
+        resetPuzzle, loadPuzzle,
+        openPuzzleModal, cancelPuzzleModal, confirmPuzzleModal,
+        modalPrevDifficulty, modalNextDifficulty,
+        modalPrevPuzzle, modalNextPuzzle,
+        handleKeydown, toggleTheme,
+      };
+    },
+  }).mount('#app');
+}
+
+// ========== 启动入口 ==========
+(function main() {
+  const loadingEl = document.getElementById('loading-overlay');
+  const loadingText = document.getElementById('loading-text');
+  const appEl = document.getElementById('app');
+
+  const puzzles = getPuzzles((done, total) => {
+    if (loadingText) loadingText.textContent = `正在生成题库… ${done}/${total}`;
+  });
+
+  // 隐藏加载遮罩，显示应用
+  if (loadingEl) loadingEl.style.display = 'none';
+  if (appEl) appEl.style.display = 'flex';
+
+  bootApp(puzzles);
+})();
+</script>
+</body>
+</html>
